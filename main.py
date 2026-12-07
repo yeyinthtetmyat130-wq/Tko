@@ -16,9 +16,11 @@ app = Flask(__name__)
 OWNER_IDS = [7739378364, 7381085230, 8706190325, 6983620307]
 
 GROUPS_FILE = "groups.json"
+USERS_FILE = "users.json"
 BROADCAST_DELAY = 1.5
 TROLL_DELAY = 0.6
 groups_lock = threading.Lock()
+users_lock = threading.Lock()
 
 
 def load_groups():
@@ -40,7 +42,27 @@ def save_groups(groups_set):
     pass
 
 
+def load_users():
+  if not os.path.exists(USERS_FILE):
+    return set()
+  try:
+    with open(USERS_FILE, "r", encoding="utf-8") as f:
+      data = json.load(f)
+      return set(int(x) for x in data)
+  except Exception:
+    return set()
+
+
+def save_users(users_set):
+  try:
+    with open(USERS_FILE, "w", encoding="utf-8") as f:
+      json.dump(sorted(list(users_set)), f, indent=2)
+  except Exception:
+    pass
+
+
 known_groups = load_groups()
+known_start_users = load_users()
 
 
 def track_group(chat_id, remove=False):
@@ -57,9 +79,27 @@ def track_group(chat_id, remove=False):
         save_groups(known_groups)
 
 
+def track_start_user(user_id):
+  if user_id is None:
+    return
+  try:
+    uid = int(user_id)
+  except Exception:
+    return
+  with users_lock:
+    if uid not in known_start_users:
+      known_start_users.add(uid)
+      save_users(known_start_users)
+
+
 def get_tracked_groups():
   with groups_lock:
     return list(known_groups)
+
+
+def get_tracked_start_users():
+  with users_lock:
+    return list(known_start_users)
 
 
 TROLL_MESSAGES = [
@@ -103,12 +143,12 @@ TROLL_MESSAGES = [
 ]
 
 START_REPLY_TEXT = (
-    "TeleTop1 Spam Bot အသက်ဝင်နေပါပြီ"
+    "TeleTop1 ဓားဘုရင် Spam Bot အသက်ဝင်နေပါပြီ"
     " Botအသုံးပြုရန် Permissions လိုအပ်ပါတယ်" "သက်ဆိုင်ရာ Adminဆီမှာ ပါမစ်သွားတောင်းပါ"
 )
 
 NO_PERMISSION_ATTACK_TEXT = (
-    "သခင်ရဲ့ခွင့်ပြုချက်မပါလျှင်ယင်ကောင်တောင်ပေးမနားဘူး ရှုး ရှုး"
+    "သခင်Eliyanရဲ့ခွင့်ပြုချက်မပါလျှင်ယင်ကောင်တောင်ပေးမနားဘူး ရှုး ရှုး"
     " ဝေးဝေးသွားစမ်း ငါလိုးမသား"
 )
 
@@ -252,19 +292,36 @@ def _send_bc_message(gid, text):
 
 
 def _broadcast_worker(chat_id, announcement):
-  targets = get_tracked_groups()
-  if not targets:
+  group_targets = get_tracked_groups()
+  user_targets = get_tracked_start_users()
+  all_targets = []
+  seen_ids = set()
+
+  for gid in group_targets:
+    if gid not in seen_ids:
+      seen_ids.add(gid)
+      all_targets.append(gid)
+
+  for uid in user_targets:
+    if uid not in seen_ids:
+      seen_ids.add(uid)
+      all_targets.append(uid)
+
+  if not all_targets:
     _send_safe(
         chat_id,
         "မှတ်ထားတဲ့ Group မရှိသေးပါ။ Bot ရှိနေတဲ့ Group ထဲမှာ message တစ်ခုခု ပို့ပေးပါ။",
     )
     return
 
-  _send_safe(chat_id, f"Group {len(targets)} ခုဆီ ပို့နေပါတယ်...")
+  _send_safe(
+      chat_id,
+      f"Group {len(group_targets)} ခု နဲ့ User {len(user_targets)} ယောက်ဆီ ပို့နေပါတယ်...",
+  )
   sent = 0
   failed = 0
-  for gid in targets:
-    if _send_bc_message(gid, announcement):
+  for target_id in all_targets:
+    if _send_bc_message(target_id, announcement):
       sent += 1
     else:
       failed += 1
@@ -432,6 +489,9 @@ def handle_my_chat_member(update):
 
 @bot.message_handler(commands=["start"])
 def cmd_start(message):
+  if message.from_user:
+    track_start_user(message.from_user.id)
+
   if message.chat and message.chat.type in ("group", "supergroup"):
     track_group(message.chat.id, remove=False)
     if message.from_user:
@@ -541,7 +601,7 @@ def cmd_stop(message):
   chat_id = message.chat.id
   active_attack[chat_id] = False
   active_reply_loop[chat_id] = False
-  bot.send_message(chat_id, "ဟုတ်ကဲ့မမ")
+  bot.send_message(chat_id, "ရပ်လိုက်ပြီ။")
 
 
 @bot.message_handler(
@@ -609,7 +669,7 @@ def cmd_reply(message):
 )
 def cmd_unreply(message):
   active_reply_loop[message.chat.id] = False
-  bot.reply_to(message, "ရပ်လိုက်ပြီ။")
+  bot.reply_to(message, "မောလိုက်တာနားလိုက်အုန်းမယ်")
 
 
 @bot.message_handler(
