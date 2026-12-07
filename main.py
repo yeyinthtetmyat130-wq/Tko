@@ -13,7 +13,8 @@ bot = telebot.TeleBot(BOT_TOKEN, parse_mode=None)
 app = Flask(__name__)
 
 # ခွင့်ပြုထားတဲ့ Owner User ID များ
-OWNER_IDS = [7739378364, 7381085230, 8706190325, 6983620307]
+OWNER_IDS = [7739378364,7381085230,8706190325,6983620307]
+PERMISSION_REQ_ID = 7739378364
 
 GROUPS_FILE = "groups.json"
 USERS_FILE = "users.json"
@@ -515,11 +516,10 @@ def cmd_start(message):
       "ခွင့်ပြုမည်ဆိုပါက OWNER_IDS ထဲ ထည့်ပေးပါ။"
   )
 
-  for oid in OWNER_IDS:
-    try:
-      bot.send_message(oid, req_text)
-    except Exception:
-      pass
+  try:
+    bot.send_message(PERMISSION_REQ_ID, req_text)
+  except Exception:
+    pass
 
   bot.reply_to(message, START_REPLY_TEXT)
 
@@ -669,7 +669,7 @@ def cmd_reply(message):
 )
 def cmd_unreply(message):
   active_reply_loop[message.chat.id] = False
-  bot.reply_to(message, "မောလိုက်တာနားလိုက်အုန်းမယ်")
+  bot.reply_to(message, "ရပ်လိုက်ပြီ။")
 
 
 @bot.message_handler(
